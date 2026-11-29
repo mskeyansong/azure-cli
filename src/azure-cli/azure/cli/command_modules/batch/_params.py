@@ -222,7 +222,7 @@ def load_arguments(self, _):
                    help='The command line of the start task. The command line does not run under a shell, and therefore cannot take advantage of shell features such as environment variable expansion. If you want to take advantage of such features, you should invoke the shell in the command line, for example using "cmd /c MyCommand" in Windows or "/bin/sh -c MyCommand" in Linux.')
         c.argument('start_task_wait_for_success', action='store_true', arg_group='Pool: Start Task',
                    help='Whether the Batch service should wait for the start task to complete successfully (that is, to exit with exit code 0) before scheduling any tasks on the compute node. True if flag present, otherwise defaults to False.')
-        c.argument('start_task_max_task_retry_count', arg_group='Pool: Start Task',
+        c.argument('start_task_max_task_retry_count', type=int, arg_group='Pool: Start Task',
                    help='The maximum number of times the task may be retried.')
         c.argument('start_task_resource_files', nargs='+', type=resource_file_format, arg_group='Pool: Start Task',
                    help='A list of files that the Batch service will download to the '

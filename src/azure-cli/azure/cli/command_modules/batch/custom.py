@@ -502,6 +502,13 @@ def replace_pool(client,
         if param.start_task and param.start_task.resource_files is None:
             param.start_task.resource_files = []
     else:
+        if not start_task_command_line and (start_task_environment_settings or start_task_resource_files or
+                                            start_task_max_task_retry_count is not None or
+                                            start_task_wait_for_success):
+            # A start task needs a command line; without one these options would be dropped, and the reset would
+            # remove the pool's start task
+            from azure.cli.core.azclierror import RequiredArgumentMissingError
+            raise RequiredArgumentMissingError('Use --start-task-command-line with the other --start-task-* options.')
         if metadata is None:
             metadata = []
         if application_package_references is None:

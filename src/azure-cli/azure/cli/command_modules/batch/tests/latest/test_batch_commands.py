@@ -1035,6 +1035,23 @@ class TestBatchSentRequests(unittest.TestCase):
         self.assertNotIn('enableAutoScale', requests[0][2])
         self.assertNotIn('autoScaleFormula', requests[0][2])
 
+    def test_batch_pool_reset_start_task_options(self):
+        # The other --start-task-* options need --start-task-command-line; without it the command fails before sending
+        for option in (['--start-task-max-task-retry-count', '3'], ['--start-task-wait-for-success'],
+                       ['--start-task-environment-settings', 'a=b']):
+            with self.subTest(option=option[0]):
+                exit_code, requests = self._invoke('batch pool reset --pool-id pool1', *option)
+
+                self.assertNotEqual(exit_code, 0)
+                self.assertEqual(requests, [])
+        exit_code, requests = self._invoke('batch pool reset --pool-id pool1', '--start-task-command-line',
+                                           "/bin/sh -c 'echo start'", '--start-task-max-task-retry-count', '3')
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(requests[0][0], 'POST /pools/pool1/updateproperties')
+        self.assertEqual(requests[0][2]['startTask']['commandLine'], "/bin/sh -c 'echo start'")
+        self.assertEqual(requests[0][2]['startTask']['maxTaskRetryCount'], 3)
+
 
 class TestBatchPoolCreate(unittest.TestCase):
     """Run 'az batch pool create' with the SDK's create_pool mocked, so nothing is sent to the service."""
