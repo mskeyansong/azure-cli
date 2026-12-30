@@ -572,10 +572,23 @@ class TestBatchAccountPublicNetworkAccess(unittest.TestCase):
                 self.assertEqual(body['properties']['publicNetworkAccess'], 'Enabled')
 
 
+def assert_only_true_or_false(test_case, command, option):
+    """Any other value for the option, also an empty one, ends the command with exit code 2, and nothing is sent."""
+    for value in ['yes', '1', '']:
+        with test_case.subTest(value=value):
+            with test_case.assertLogs('cli.azure.cli.core.azclierror', 'ERROR') as logs, \
+                    test_case.assertRaises(SystemExit) as ex:
+                test_case.cli.invoke(f'{command} {option}={value}'.split(), out_file=io.StringIO())
+            test_case.assertEqual(ex.exception.code, 2)
+            test_case.assertIn(f"'{value}' is not a valid value for '{option}'. Allowed values: true, false.",
+                               logs.records[0].getMessage())
+            test_case.assertEqual(test_case.client.mock_calls, [])
+
+
 class TestBatchAccountRequestBodies(unittest.TestCase):
     """Run `batch account create` and `batch account set` with their management client mocked, and check the bodies
-    they send when no account property is given. They match what the CLI sent with azure-mgmt-batch 17.3.0, which
-    left out an empty 'properties' object."""
+    they send when no account property is given. As with azure-mgmt-batch 17.3.0, they have no empty 'properties'
+    object."""
 
     def setUp(self):
         self.cli = DummyCli(random_config_dir=True)
@@ -590,6 +603,7 @@ class TestBatchAccountRequestBodies(unittest.TestCase):
 
     def _sent(self, command, operation):
         """Run the command and return the body it sends with the given client operation."""
+        self.client.reset_mock()
         self.assertEqual(self.cli.invoke(command.split(), out_file=io.StringIO()), 0)
         getattr(self.client, operation).assert_called_once()
         return getattr(self.client, operation).call_args.kwargs['parameters'].as_dict()
@@ -604,13 +618,34 @@ class TestBatchAccountRequestBodies(unittest.TestCase):
                                     '--no-wait', 'begin_create'),
                          {'location': 'eastus', 'identity': {'type': 'SystemAssigned'}, 'tags': {'a': 'b'}})
 
+    def test_batch_account_create_mi_system_assigned(self):
+        without_identity = {'location': 'eastus'}
+        with_identity = {'location': 'eastus', 'identity': {'type': 'SystemAssigned'}}
+        for option, body in [('--mi-system-assigned', with_identity), ('--mi-system-assigned true', with_identity),
+                             ('--mi-system-assigned TRUE', with_identity),
+                             ('--mi-system-assigned false', without_identity),
+                             ('--mi-system-assigned False', without_identity)]:
+            with self.subTest(option=option):
+                self.assertEqual(self._sent(f'batch account create -g rg -n acc -l eastus --no-wait {option}',
+                                            'begin_create'), body)
+
+    def test_batch_account_create_mi_system_assigned_other_values(self):
+        assert_only_true_or_false(self, 'batch account create -g rg -n acc -l eastus', '--mi-system-assigned')
+
+    def test_batch_account_create_user_assigned_identity_only(self):
+        identity = TestBatchAccountPublicNetworkAccess.USER_IDENTITY
+        self.assertEqual(self._sent('batch account create -g rg -n acc -l eastus --mi-system-assigned false '
+                                    f'--mi-user-assigned {identity} --no-wait', 'begin_create'),
+                         {'location': 'eastus',
+                          'identity': {'type': 'UserAssigned', 'userAssignedIdentities': {identity: {}}}})
+
     def test_batch_account_set_tags(self):
         self.assertEqual(self._sent('batch account set -g rg -n acc --tags x=y', 'update'), {'tags': {'x': 'y'}})
 
 
 class TestBatchApplicationRequestBodies(unittest.TestCase):
-    """Run `batch application set` with its management client mocked, and check the bodies it sends. They match what
-    the CLI sent with azure-mgmt-batch 17.3.0: no empty 'properties' object, and --allow-updates as a boolean."""
+    """Run `batch application set` with its management client mocked, and check the bodies it sends: no empty
+    'properties' object, as with azure-mgmt-batch 17.3.0, and --allow-updates as a boolean."""
 
     def setUp(self):
         self.cli = DummyCli(random_config_dir=True)
@@ -628,6 +663,7 @@ class TestBatchApplicationRequestBodies(unittest.TestCase):
     def _sent(self, options):
         """Run `batch application set` with the given options and return the body it sends."""
         command = 'batch application set -g rg -n acc --application-name app' + options
+        self.client.reset_mock()
         self.assertEqual(self.cli.invoke(command.split(), out_file=io.StringIO()), 0)
         self.client.update.assert_called_once()
         return self.client.update.call_args.kwargs['parameters'].as_dict()
@@ -636,7 +672,15 @@ class TestBatchApplicationRequestBodies(unittest.TestCase):
         self.assertEqual(self._sent(''), {})
 
     def test_batch_application_set_allow_updates(self):
-        self.assertEqual(self._sent(' --allow-updates true'), {'properties': {'allowUpdates': True}})
+        for option, allow_updates in [(' --allow-updates', True), (' --allow-updates true', True),
+                                      (' --allow-updates TRUE', True), (' --allow-updates false', False),
+                                      (' --allow-updates False', False)]:
+            with self.subTest(option=option):
+                self.assertEqual(self._sent(option), {'properties': {'allowUpdates': allow_updates}})
+
+    def test_batch_application_set_allow_updates_other_values(self):
+        assert_only_true_or_false(self, 'batch application set -g rg -n acc --application-name app',
+                                  '--allow-updates')
 
     def test_batch_application_set_default_version_and_display_name(self):
         self.assertEqual(self._sent(' --default-version 1.0 --display-name app1'),
