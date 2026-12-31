@@ -37,14 +37,6 @@ _register_retained_data_removal('batch pool resize', '--node-deallocation-option
 _register_retained_data_removal('batch node delete', '--node-deallocation-option')
 _register_retained_data_removal('batch node reboot', '--node-reboot-option')
 
-# Printed by replace_pool (custom.py) only when it ignores start task options
-register_conditional_breaking_change('starttask', AzCLIOtherChange(
-    'batch pool reset',
-    "Without '--start-task-command-line', this command ignores the other start task options today and removes the "
-    f"pool's start task. From {TARGET_TEXT} on, this command will fail instead. To set a start task, add "
-    "'--start-task-command-line'. To remove it, leave out all start task options.",
-    target_version=TARGET_VERSION))
-
 # Printed by validate_true_false_option only when the option gets a value other than 'true' (any letter case)
 TRUE_FALSE_TAG = 'truefalse'
 

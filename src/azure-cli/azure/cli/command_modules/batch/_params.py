@@ -227,7 +227,7 @@ def load_arguments(self, _):
                                                                                             'empty collection, any existing metadata is removed from the'
                                                                                             'Pool.')
         c.argument('start_task_command_line', arg_group='Pool: Start Task',
-                   help='The command line of the start task. The command line does not run under a shell, and therefore cannot take advantage of shell features such as environment variable expansion. If you want to take advantage of such features, you should invoke the shell in the command line, for example using "cmd /c MyCommand" in Windows or "/bin/sh -c MyCommand" in Linux.')
+                   help='The command line of the start task. The command line does not run under a shell, and therefore cannot take advantage of shell features such as environment variable expansion. If you want to take advantage of such features, you should invoke the shell in the command line, for example using "cmd /c MyCommand" in Windows or "/bin/sh -c MyCommand" in Linux. Required with the other start task options.')
         c.argument('start_task_wait_for_success', action='store_true', arg_group='Pool: Start Task',
                    help='Whether the Batch service should wait for the start task to complete successfully (that is, to exit with exit code 0) before scheduling any tasks on the compute node. True if flag present, otherwise defaults to False.')
         c.argument('start_task_max_task_retry_count', arg_group='Pool: Start Task',

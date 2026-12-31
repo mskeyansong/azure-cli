@@ -168,6 +168,25 @@ class TestBatchUsageErrors(unittest.TestCase):
         self._assert_usage_error('batch account show', 1, message, batch_account_args=False)
         self.account_client.list.assert_called_once_with()
 
+    def test_batch_pool_reset_start_task_without_command_line(self):
+        reset, wait = 'batch pool reset --pool-id pool1', '--start-task-wait-for-success'
+        for options in [wait, '--start-task-environment-settings a=b', '--start-task-max-task-retry-count 0',
+                        '--start-task-resource-files a=https://example.com/a', f'--start-task-command-line "" {wait}']:
+            with self.subTest(options=options):
+                self._assert_usage_error(
+                    f'{reset} {options}', 1, '--start-task-command-line is required with the other start task options. '
+                                             "To remove the pool's start task, leave out all start task options.")
+
+        with tempfile.TemporaryDirectory() as folder:
+            json_file = os.path.join(folder, 'pool.json')
+            with open(json_file, 'w') as file:
+                json.dump({'startTask': {'commandLine': 'hostname'}}, file)
+            for options in [[], ['--start-task-command-line', ''], ['--start-task-command-line', 'hostname', wait],
+                            [wait, '--json-file', json_file]]:
+                with self.subTest(options=options):
+                    # Only the request counts here: the mocked answer isn't the one this command expects
+                    self.assertEqual(self._invoke(reset.split() + options)[1], ['POST /pools/pool1/updateproperties'])
+
     def test_batch_task_create_without_task(self):
         for command in ['batch task create --job-id job1', 'batch task create --job-id job1 --task-id task1']:
             with self.subTest(command=command):

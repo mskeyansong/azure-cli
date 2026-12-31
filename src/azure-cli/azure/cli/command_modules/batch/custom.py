@@ -25,7 +25,6 @@ from azure.batch.models import (AffinityInfo, BatchPoolResizeContent, BatchStart
 
 from azure.cli.core.azclierror import MutuallyExclusiveArgumentError, RequiredArgumentMissingError
 from azure.cli.core.commands.client_factory import get_mgmt_service_client
-from azure.cli.core.breaking_change import print_conditional_breaking_change
 from azure.cli.core.profiles import get_sdk, ResourceType
 from azure.cli.core._profile import Profile
 from azure.cli.core.util import sdk_no_wait, get_file_json
@@ -530,7 +529,9 @@ def replace_pool(client,
         if not start_task_command_line and (
                 start_task_environment_settings or start_task_resource_files or start_task_wait_for_success or
                 start_task_max_task_retry_count is not None):
-            print_conditional_breaking_change(None, 'starttask', command_name='batch pool reset', custom_logger=logger)
+            raise RequiredArgumentMissingError("--start-task-command-line is required with the other start task "
+                                               "options. To remove the pool's start task, leave out all start task "
+                                               "options.")
         if metadata is None:
             metadata = []
         if application_package_references is None:
