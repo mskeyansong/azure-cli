@@ -590,6 +590,7 @@ class TestBatchAccountRequestBodies(unittest.TestCase):
 
     def _sent(self, command, operation):
         """Run the command and return the body it sends with the given client operation."""
+        self.client.reset_mock()
         self.assertEqual(self.cli.invoke(command.split(), out_file=io.StringIO()), 0)
         getattr(self.client, operation).assert_called_once()
         return getattr(self.client, operation).call_args.kwargs['parameters'].as_dict()
@@ -597,6 +598,26 @@ class TestBatchAccountRequestBodies(unittest.TestCase):
     def test_batch_account_create_without_account_properties(self):
         self.assertEqual(self._sent('batch account create -g rg -n acc -l eastus --no-wait', 'begin_create'),
                          {'location': 'eastus'})
+
+    def test_batch_account_encryption_key(self):
+        # Without --encryption-key-source, or with an empty one, the key comes from Azure Key Vault
+        key = 'https://vault1.vault.azure.net/keys/key1/version2'
+        create = 'batch account create -g rg -n acc -l eastus --no-wait --encryption-key-identifier='
+        update = 'batch account set -g rg -n acc --encryption-key-identifier='
+        for command, source in [
+                (f'{create}{key}', 'Microsoft.KeyVault'),
+                (f'{create}{key} --encryption-key-source Microsoft.KeyVault', 'Microsoft.KeyVault'),
+                (f'{create}{key} --encryption-key-source Microsoft.Batch', 'Microsoft.Batch'),
+                (create, None),
+                (f'{update}{key}', 'Microsoft.KeyVault'),
+                (f'{update}{key} --encryption-key-source=', 'Microsoft.KeyVault'),
+                (f'{update}{key} --encryption-key-source Microsoft.KeyVault', 'Microsoft.KeyVault'),
+                (f'{update}{key} --encryption-key-source Microsoft.Batch', 'Microsoft.Batch'),
+                (update, None)]:
+            with self.subTest(command=command):
+                body = self._sent(command, 'begin_create' if command.startswith(create) else 'update')
+                self.assertEqual(body.get('properties'), {'encryption': {
+                    'keySource': source, 'keyVaultProperties': {'keyIdentifier': key}}} if source else None)
 
     def test_batch_account_create_with_identity_and_tags(self):
         # The identity and tags aren't account properties

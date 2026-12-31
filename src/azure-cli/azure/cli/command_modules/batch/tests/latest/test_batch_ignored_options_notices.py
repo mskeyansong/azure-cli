@@ -175,58 +175,6 @@ class TestBatchIgnoredOptionsNotices(unittest.TestCase):
                 run = self._run(f'{reset} --if-match 0x1', json_file)
                 self.assertEqual((run.exit_code, len(run.sent), run.stderr.count(messages[reset])), result)
 
-    def test_batch_account_create_encryption_key(self):
-        """`account create` warns when it ignores --encryption-key-identifier, because --encryption-key-source is
-        missing."""
-        message = (
-            "Without '--encryption-key-source', this command ignores '--encryption-key-identifier' today, so the "
-            "account gets a Microsoft-managed key. To switch it to your key, run 'az batch account set' with both "
-            "options. For new accounts, add '--encryption-key-source Microsoft.KeyVault'. From 2.100.0 (June 2027) "
-            "on, this command will use the key without that option, and fail if the account can't use it.")
-        self._assert_registered('batch account create.encryptionkey', message)
-
-        for options, source, warnings in [
-                (f'--encryption-key-identifier {self.KEY}', None, 1),
-                (f'--encryption-key-identifier {self.KEY} --no-wait', None, 1),
-                (f'--encryption-key-identifier {self.KEY} --encryption-key-source Microsoft.KeyVault',
-                 'Microsoft.KeyVault', 0),
-                ('--encryption-key-identifier ""', None, 0)]:
-            with self.subTest(options=options):
-                run = self._run(f'batch account create -g rg1 -n account1 -l westus {options}')
-                body = {'location': 'westus'}
-                if source:
-                    body['properties'] = {'encryption': {
-                        'keySource': source, 'keyVaultProperties': {'keyIdentifier': self.KEY}}}
-                self.assertEqual((run.exit_code, run.sent), (0, [('PUT /batchAccounts/account1', body)]), run.stderr)
-                self.assertEqual(run.stderr.count(message), warnings)
-
-    def test_batch_account_set_encryption_key(self):
-        """`account set` warns when it ignores --encryption-key-identifier, because --encryption-key-source is
-        missing."""
-        message = (
-            "Without '--encryption-key-source', this command ignores '--encryption-key-identifier' today, so the "
-            "account keeps its current encryption key. To use the new key, add '--encryption-key-source "
-            "Microsoft.KeyVault'. From 2.100.0 (June 2027) on, this command will use the key without that option, and "
-            "fail if the account can't use it.")
-        self._assert_registered('batch account set.encryptionkey', message)
-
-        for options, source, warnings in [
-                (f'--encryption-key-identifier {self.KEY}', None, 1),
-                (f'--encryption-key-identifier {self.KEY} --encryption-key-source ""', None, 1),
-                (f'--encryption-key-identifier {self.KEY} --only-show-errors', None, 0),
-                (f'--encryption-key-identifier {self.KEY} --encryption-key-source Microsoft.KeyVault',
-                 'Microsoft.KeyVault', 0),
-                (f'--encryption-key-identifier {self.KEY} --encryption-key-source Microsoft.Batch',
-                 'Microsoft.Batch', 0),
-                ('--encryption-key-identifier ""', None, 0),
-                ('', None, 0)]:
-            with self.subTest(options=options):
-                run = self._run(f'batch account set -g rg1 -n account1 {options}')
-                body = {} if source is None else {'properties': {'encryption': {
-                    'keySource': source, 'keyVaultProperties': {'keyIdentifier': self.KEY}}}}
-                self.assertEqual((run.exit_code, run.sent), (0, [('PATCH /batchAccounts/account1', body)]), run.stderr)
-                self.assertEqual(run.stderr.count(message), warnings)
-
     def test_batch_pool_reset_start_task_options(self):
         """`pool reset` warns when it ignores start task options, because --start-task-command-line is missing."""
         message = (

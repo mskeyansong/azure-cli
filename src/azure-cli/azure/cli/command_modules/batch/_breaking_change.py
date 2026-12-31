@@ -58,22 +58,6 @@ register_conditional_breaking_change('ifmatch', AzCLIOtherChange(
     "'--if-modified-since' with 'lastModified' from 'az batch task show' instead.",
     target_version=TARGET_VERSION))
 
-# Printed by create_account (custom.py) only when it ignores the key
-register_conditional_breaking_change('encryptionkey', AzCLIOtherChange(
-    'batch account create',
-    "Without '--encryption-key-source', this command ignores '--encryption-key-identifier' today, so the account gets "
-    "a Microsoft-managed key. To switch it to your key, run 'az batch account set' with both options. For new "
-    f"accounts, add '--encryption-key-source Microsoft.KeyVault'. From {TARGET_TEXT} on, this command will use the "
-    "key without that option, and fail if the account can't use it.",
-    target_version=TARGET_VERSION))
-# Printed by update_account (custom.py) only when it ignores the key
-register_conditional_breaking_change('encryptionkey', AzCLIOtherChange(
-    'batch account set',
-    "Without '--encryption-key-source', this command ignores '--encryption-key-identifier' today, so the account keeps "
-    "its current encryption key. To use the new key, add '--encryption-key-source Microsoft.KeyVault'. From "
-    f"{TARGET_TEXT} on, this command will use the key without that option, and fail if the account can't use it.",
-    target_version=TARGET_VERSION))
-
 # Printed by replace_pool (custom.py) only when it ignores start task options
 register_conditional_breaking_change('starttask', AzCLIOtherChange(
     'batch pool reset',

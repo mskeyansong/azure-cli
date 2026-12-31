@@ -13,7 +13,7 @@ from azure.core import MatchConditions
 from azure.mgmt.batch.models import (BatchAccountCreateParameters, BatchAccountUpdateParameters,
                                      AutoStorageBaseProperties, AutoStorageAuthenticationMode,
                                      ActivateApplicationPackageParameters,
-                                     Application, EncryptionProperties,
+                                     Application, EncryptionProperties, KeySource,
                                      KeyVaultProperties, BatchAccountIdentity,
                                      BatchAccountRegenerateKeyParameters, PublicNetworkAccessType, BatchAccount,
                                      NetworkProfile, EndpointAccessProfile, IPRule, IPRuleAction,
@@ -104,8 +104,7 @@ def create_account(client,
         raise RequiredArgumentMissingError("The --encryption-key-identifier property is required when "
                                            "--encryption-key-source is set to Microsoft.KeyVault")
     if encryption_key_identifier and not encryption_key_source:
-        print_conditional_breaking_change(None, 'encryptionkey', command_name='batch account create',
-                                          custom_logger=logger)
+        encryption_key_source = KeySource.MICROSOFT_KEY_VAULT
     encryption_key_identifier = KeyVaultProperties(key_identifier=encryption_key_identifier) \
         if encryption_key_identifier else None
     encryption = EncryptionProperties(
@@ -139,8 +138,7 @@ def update_account(client, resource_group_name, account_name,
         raise RequiredArgumentMissingError("The --encryption-key-identifier property is required when "
                                            "--encryption-key-source is set to Microsoft.KeyVault")
     if encryption_key_identifier and not encryption_key_source:
-        print_conditional_breaking_change(None, 'encryptionkey', command_name='batch account set',
-                                          custom_logger=logger)
+        encryption_key_source = KeySource.MICROSOFT_KEY_VAULT
     encryption_key_identifier = KeyVaultProperties(key_identifier=encryption_key_identifier) \
         if encryption_key_identifier else None
     encryption = EncryptionProperties(
