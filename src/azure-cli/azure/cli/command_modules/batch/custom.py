@@ -23,7 +23,7 @@ from azure.mgmt.batch.operations import (ApplicationPackageOperations)
 from azure.batch.models import (AffinityInfo, BatchPoolResizeContent, BatchStartTask, BatchTaskConstraints, BatchTask,
                                 BatchTaskGroup, BatchPoolReplaceContent, BatchTaskCreateContent)
 
-from azure.cli.core.azclierror import RequiredArgumentMissingError
+from azure.cli.core.azclierror import MutuallyExclusiveArgumentError, RequiredArgumentMissingError
 from azure.cli.core.commands.client_factory import get_mgmt_service_client
 from azure.cli.core.breaking_change import print_conditional_breaking_change
 from azure.cli.core.profiles import get_sdk, ResourceType
@@ -449,6 +449,22 @@ def list_jobs(client, job_schedule_id=None, filter=None,  # pylint: disable=rede
     return client.list_jobs(filter=filter, select=select, expand=expand)
 
 
+def _conditions(if_match, if_none_match, if_modified_since, if_unmodified_since):
+    """The SDK's arguments for the --if-* options."""
+    # '--if-match *' isn't sent. Every existing pool or task meets it, but with it, Batch refuses --if-modified-since
+    # and no longer checks --if-unmodified-since.
+    if if_match == '*':
+        if_match = None
+    if if_match and if_none_match:
+        raise MutuallyExclusiveArgumentError('--if-match and --if-none-match cannot be combined. Use only one of them.')
+    conditions = {'if_modified_since': if_modified_since, 'if_unmodified_since': if_unmodified_since}
+    if if_match:
+        conditions.update(etag=if_match, match_condition=MatchConditions.IfNotModified)
+    elif if_none_match:
+        conditions.update(etag=if_none_match, match_condition=MatchConditions.IfModified)
+    return conditions
+
+
 def replace_task(client, job_id=None, task_id=None, json_file=None, max_task_retry_count=None, retention_time=None,
                  max_wall_clock_time=None, if_match=None, if_none_match=None, if_modified_since=None,
                  if_unmodified_since=None):
@@ -468,17 +484,8 @@ def replace_task(client, job_id=None, task_id=None, json_file=None, max_task_ret
                                           max_task_retry_count=max_task_retry_count)
         param = BatchTask(constraints=constrants)
 
-    # '--if-match *' is always met, so ignoring it makes no difference
-    if if_none_match or (if_match and if_match != '*'):
-        print_conditional_breaking_change(None, 'ifmatch', command_name='batch task reset', custom_logger=logger)
-    match_conditions = None
-    if if_match:
-        match_conditions = MatchConditions.IfNotModified
-    if if_none_match:
-        match_conditions = MatchConditions.IfModified
-
-    return client.replace_task(job_id=job_id, task_id=task_id, task=param, if_modified_since=if_modified_since,
-                               if_unmodified_since=if_unmodified_since, match_condition=match_conditions)
+    return client.replace_task(job_id=job_id, task_id=task_id, task=param,
+                               **_conditions(if_match, if_none_match, if_modified_since, if_unmodified_since))
 
 
 @transfer_doc(BatchPoolResizeContent)
@@ -486,29 +493,16 @@ def resize_pool(client, pool_id, target_dedicated_nodes=None, target_low_priorit
                 resize_timeout=None, node_deallocation_option=None,
                 if_match=None, if_none_match=None, if_modified_since=None,
                 if_unmodified_since=None, abort=False):
-    # '--if-match *' is always met, so ignoring it makes no difference
-    etag_ignored = if_none_match or (if_match and if_match != '*')
+    conditions = _conditions(if_match, if_none_match, if_modified_since, if_unmodified_since)
     if abort:
-        if etag_ignored or if_modified_since or if_unmodified_since:
-            print_conditional_breaking_change(None, 'ifmatchabort', command_name='batch pool resize',
-                                              custom_logger=logger)
-        return client.stop_pool_resize(pool_id=pool_id)
-    if etag_ignored:
-        print_conditional_breaking_change(None, 'ifmatch', command_name='batch pool resize', custom_logger=logger)
+        return client.stop_pool_resize(pool_id=pool_id, **conditions)
 
     param = BatchPoolResizeContent(target_dedicated_nodes=target_dedicated_nodes,
                                    target_low_priority_nodes=target_low_priority_nodes,
                                    resize_timeout=resize_timeout,
                                    node_deallocation_option=node_deallocation_option)
 
-    match_conditions = None
-    if if_match:
-        match_conditions = MatchConditions.IfNotModified
-    if if_none_match:
-        match_conditions = MatchConditions.IfModified
-
-    return client.resize_pool(pool_id=pool_id, content=param, if_modified_since=if_modified_since,
-                              if_unmodified_since=if_unmodified_since, match_condition=match_conditions)
+    return client.resize_pool(pool_id=pool_id, content=param, **conditions)
 
 
 def replace_pool(client,

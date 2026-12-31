@@ -990,6 +990,10 @@ class TestBatchConditionalHeaders(unittest.TestCase):
         '--if-modified-since 2026-01-01T00:00:00Z': ('If-Modified-Since', 'Thu, 01 Jan 2026 00:00:00 GMT'),
         '--if-unmodified-since 2026-01-01T00:00:00Z': ('If-Unmodified-Since', 'Thu, 01 Jan 2026 00:00:00 GMT'),
     }
+    # The commands with their own code for these options
+    RESIZE_AND_RESET = ['batch pool resize --pool-id pool1 --target-dedicated-nodes 1',
+                        'batch pool resize --pool-id pool1 --abort',
+                        'batch task reset --job-id job1 --task-id task1']
 
     def setUp(self):
         # No Batch settings from AZURE_BATCH_* environment variables or the CLI config
@@ -1001,17 +1005,36 @@ class TestBatchConditionalHeaders(unittest.TestCase):
         self.addCleanup(self.cli.env_patch.stop)
         self.addCleanup(rmtree_with_retry, self.cli.config.config_dir)
 
+    def _sent(self, command):
+        """Run the command; return its exit code and the conditional headers of each request it sends."""
+        # The Batch service answers a pool resize and its stop with 202, and the rest with 200
+        response = mock.Mock(status_code=202 if 'pool resize' in command else 200, headers={})
+        with mock.patch('azure.core.pipeline.Pipeline.run', return_value=mock.Mock(http_response=response)) as run:
+            exit_code = self.cli.invoke(shlex.split(command) + self.ACCOUNT_ARGS, out_file=io.StringIO())
+        requests = [call.args[0].headers for call in run.call_args_list]
+        return exit_code, [{name: headers[name] for name in self.CONDITIONAL_HEADERS if name in headers}
+                           for headers in requests]
+
     def test_batch_conditional_headers(self):
         for option, (header, value) in self.OPTIONS.items():
             with self.subTest(option=option):
-                response = mock.Mock(status_code=200, headers={})
-                with mock.patch('azure.core.pipeline.Pipeline.run',
-                                return_value=mock.Mock(http_response=response)) as run:
-                    exit_code = self.cli.invoke(shlex.split(f'batch job set --job-id job1 --priority 1 {option}') +
-                                                self.ACCOUNT_ARGS, out_file=io.StringIO())
+                self.assertEqual(self._sent(f'batch job set --job-id job1 --priority 1 {option}'),
+                                 (0, [{header: value}]))
 
-                self.assertEqual(exit_code, 0)
-                run.assert_called_once()
-                headers = run.call_args.args[0].headers
-                self.assertEqual({name: headers.get(name) for name in self.CONDITIONAL_HEADERS if name in headers},
-                                 {header: value})
+    def test_batch_pool_resize_and_task_reset_conditions(self):
+        match, any_match, none_match, modified, unmodified = self.OPTIONS
+        for command in self.RESIZE_AND_RESET:
+            for options in [[match], [none_match], [modified], [unmodified], [match, unmodified], [],
+                            # '--if-match *' isn't sent: it's always met, and Batch wouldn't check a date next to it
+                            [any_match], [any_match, modified], [any_match, unmodified], [any_match, none_match]]:
+                with self.subTest(command=command, options=options):
+                    self.assertEqual(self._sent(' '.join([command, *options])),
+                                     (0, [dict(self.OPTIONS[option] for option in options if option != any_match)]))
+
+    def test_batch_pool_resize_and_task_reset_both_etag_options(self):
+        for command in self.RESIZE_AND_RESET:
+            with self.subTest(command=command):
+                with self.assertLogs('cli.azure.cli.core.azclierror', 'ERROR') as logs:
+                    self.assertEqual(self._sent(f'{command} --if-match 0x1 --if-none-match 0x2'), (1, []))
+                self.assertEqual([record.getMessage() for record in logs.records],
+                                 ['--if-match and --if-none-match cannot be combined. Use only one of them.'])

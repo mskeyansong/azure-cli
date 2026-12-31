@@ -197,8 +197,8 @@ def load_arguments(self, _):
     with self.argument_context('batch pool resize') as c:
         c.argument('if_modified_since', help='The operation will be performed only if the resource has been modified since the specified timestamp.', type=datetime_format, arg_group='Pre-condition and Query')
         c.argument('if_unmodified_since', help='The operation will not be performed only if the resource has been modified since the specified timestamp.', type=datetime_format, arg_group='Pre-condition and Query')
-        c.argument('if_match', help='The operation will be performed only if the resource\'s current ETag exactly matches the specified value.', arg_group='Pre-condition and Query')
-        c.argument('if_none_match', help='The operation will not be performed only if the resource\'s current ETag exactly matches the specified value.', arg_group='Pre-condition and Query')
+        c.argument('if_match', help='The operation will be performed only if the resource\'s current ETag exactly matches the specified value. Cannot be combined with --if-none-match.', arg_group='Pre-condition and Query')
+        c.argument('if_none_match', help='The operation will not be performed only if the resource\'s current ETag exactly matches the specified value. Cannot be combined with --if-match.', arg_group='Pre-condition and Query')
         c.argument('pool_id', help='The ID of the pool.')
         c.argument('abort', action='store_true', help='Stop the pool resize operation.', validator=validate_pool_resize_parameters)
         c.argument('node_deallocation_option', options_list=('--node-deallocation-option',), help='When nodes may be removed from the pool, if the pool size is decreasing.', arg_type=get_enum_type(BatchNodeDeallocationOption), validator=validate_retained_data_option)
@@ -328,8 +328,8 @@ def load_arguments(self, _):
     with self.argument_context('batch task reset') as c:
         c.argument('if_modified_since', help='The operation will be performed only if the resource has been modified since the specified timestamp.', type=datetime_format, arg_group='Pre-condition and Query')
         c.argument('if_unmodified_since', help='The operation will not be performed only if the resource has been modified since the specified timestamp.', type=datetime_format, arg_group='Pre-condition and Query')
-        c.argument('if_match', help='The operation will be performed only if the resource\'s current ETag exactly matches the specified value.', arg_group='Pre-condition and Query')
-        c.argument('if_none_match', help='The operation will not be performed only if the resource\'s current ETag exactly matches the specified value.', arg_group='Pre-condition and Query')
+        c.argument('if_match', help='The operation will be performed only if the resource\'s current ETag exactly matches the specified value. Cannot be combined with --if-none-match.', arg_group='Pre-condition and Query')
+        c.argument('if_none_match', help='The operation will not be performed only if the resource\'s current ETag exactly matches the specified value. Cannot be combined with --if-match.', arg_group='Pre-condition and Query')
         c.argument('job_id', help='The ID of the Job containing the Task.', required=True)
         c.argument('task_id', help='The ID of the Task to update.', required=True)
         c.argument('json_file', type=file_type, help='The file containing pool update properties parameter specification in JSON(formatted to match REST API request body). If this parameter is specified, all \'Pool Update Properties Parameter Arguments\' are ignored.', validator=validate_json_file, completer=FilesCompleter())
