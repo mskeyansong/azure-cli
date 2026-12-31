@@ -597,6 +597,9 @@ short-summary: Manage Batch tasks.
 helps['batch task create'] = """
 type: command
 short-summary: Create Batch tasks.
+long-summary: >
+    If Azure refuses tasks of a list in --json-file, the command ends with an error and exit code 1. The other tasks
+    are still added. Tasks that are already in the job don't count as errors.
 examples:
   - name: Create a task which sleeps for 1 minute.
     text: >

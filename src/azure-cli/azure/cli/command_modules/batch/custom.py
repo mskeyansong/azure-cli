@@ -4,6 +4,7 @@
 # --------------------------------------------------------------------------------------------
 
 import configparser
+from knack.events import EVENT_CLI_POST_EXECUTE, EVENT_CLI_SUCCESSFUL_EXECUTE
 from knack.log import get_logger
 
 from azure.core.exceptions import DeserializationError
@@ -23,9 +24,8 @@ from azure.mgmt.batch.operations import (ApplicationPackageOperations)
 from azure.batch.models import (AffinityInfo, BatchPoolResizeContent, BatchStartTask, BatchTaskConstraints, BatchTask,
                                 BatchTaskGroup, BatchPoolReplaceContent, BatchTaskCreateContent)
 
-from azure.cli.core.azclierror import RequiredArgumentMissingError
+from azure.cli.core.azclierror import AzureResponseError, RequiredArgumentMissingError
 from azure.cli.core.commands.client_factory import get_mgmt_service_client
-from azure.cli.core.breaking_change import print_conditional_breaking_change
 from azure.cli.core.profiles import get_sdk, ResourceType
 from azure.cli.core._profile import Profile
 from azure.cli.core.util import sdk_no_wait, get_file_json
@@ -538,7 +538,7 @@ def replace_pool(client,
 
 
 @transfer_doc(BatchTaskCreateContent, BatchTaskConstraints, AffinityInfo)
-def create_task(client,
+def create_task(cmd, client,
                 job_id, json_file=None, task_id=None, command_line=None, resource_files=None,
                 environment_settings=None, affinity_id=None, max_wall_clock_time=None,
                 retention_time=None, max_task_retry_count=None,
@@ -589,13 +589,15 @@ def create_task(client,
             job_id=job_id,
             task_collection=tasks[i:i + MAX_TASKS_PER_REQUEST])
         submitted_tasks.extend(submission.value)  # pylint: disable=no-member
-    _warn_refused_tasks(tasks, submitted_tasks)
+    error = _refused_tasks_error(tasks, submitted_tasks)
+    if error:
+        _raise_after_output(cmd.cli_ctx, error)
     return submitted_tasks
 
 
-def _warn_refused_tasks(tasks, results):
-    """Azure can refuse tasks of a list although the request succeeds. Name them in a warning. A task that is already in
-    the job doesn't count, as in the SDK, so that a list can be sent again."""
+def _refused_tasks_error(tasks, results):
+    """Azure can refuse tasks of a list although the request succeeds. Return an error that names them, or None. A task
+    that is already in the job doesn't count, as in the SDK, so that a list can be sent again."""
     def code(result):
         return getattr(result.error, 'code', None)
 
@@ -603,13 +605,32 @@ def _warn_refused_tasks(tasks, results):
     refused = [result for result in results if code(result) != 'TaskExists' and
                result.status in ('ClientError', 'ServerError', 'clienterror', 'servererror')]
     if not refused:
-        return
+        return None
     # In the order of the file. The results aren't, because the SDK sends the tasks of each request in reverse order
     places = {str(task.get('id')): place for place, task in enumerate(tasks)}
     refused.sort(key=lambda result: places.get(str(result.task_id), len(tasks)))
     names = ', '.join(f"'{result.task_id}' ({code(result)})" if code(result) else f"'{result.task_id}'"
                       for result in refused[:3])
     more = f' and {len(refused) - 3} more' if len(refused) > 3 else ''
-    logger.warning("Azure didn't add %s of %s tasks: %s%s. For details, see 'error' in the JSON output.",
-                   len(refused), len(results), names, more)
-    print_conditional_breaking_change(None, 'refusedtasks', command_name='batch task create', custom_logger=logger)
+    return AzureResponseError(f"Azure didn't add {len(refused)} of {len(results)} tasks: {names}{more}.")
+
+
+def _raise_after_output(cli_ctx, error):
+    """End the command with this error, but let az print its result first."""
+    invocation = cli_ctx.invocation
+    # In `az interactive`, or if other code calls create_task, the events below don't come
+    if not invocation or invocation.commands_loader.command_name != 'batch task create':
+        raise error
+
+    def fail(cli, **_):
+        if cli.invocation is invocation:  # Without cli.invoke, clean_up doesn't run, and this can be a later command
+            raise error
+
+    def clean_up(*_, **__):  # Also runs if az can't print the result
+        cli_ctx.unregister_event(EVENT_CLI_SUCCESSFUL_EXECUTE, fail)
+        cli_ctx.unregister_event(EVENT_CLI_POST_EXECUTE, clean_up)
+
+    error.set_recommendation("For details, see 'error' in the JSON output. Tasks that are already in the job don't "
+                             "count as errors.")
+    cli_ctx.register_event(EVENT_CLI_SUCCESSFUL_EXECUTE, fail)
+    cli_ctx.register_event(EVENT_CLI_POST_EXECUTE, clean_up)
