@@ -469,8 +469,11 @@ def load_arguments(self, _):
     for item in ['batch pool resize', 'batch pool reset', 'batch job list', 'batch task create', 'batch task reset']:
         with self.argument_context(item) as c:
             c.extra('account_name', arg_group='Batch Account', validator=validate_client_parameters,
-                    help='The Batch account name. Only needed Alternatively, set by environment variable: AZURE_BATCH_ACCOUNT')
+                    help='The Batch account name. Alternatively, set by environment variable: AZURE_BATCH_ACCOUNT. '
+                         "If it isn't the account selected with 'az batch account login', add its --account-endpoint (and its "
+                         '--account-key, if you use keys)')
             c.extra('account_key', arg_group='Batch Account',
                     help='The Batch account key. Alternatively, set by environment variable: AZURE_BATCH_ACCESS_KEY')
             c.extra('account_endpoint', arg_group='Batch Account',
-                    help='Batch service endpoint. Alternatively, set by environment variable: AZURE_BATCH_ENDPOINT')
+                    help='Batch service endpoint. Alternatively, set by environment variable: AZURE_BATCH_ENDPOINT. '
+                         "Required if --account-name isn't the account selected with 'az batch account login'")

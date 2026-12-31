@@ -1003,14 +1003,17 @@ class AzureBatchDataPlaneCommand:
         args.append(('account_name', CLICommandArgument(
             'account_name', options_list=['--account-name'], required=False, default=None,
             validator=validators.validate_client_parameters, arg_group=auth_group_name,
-            help='Batch account name. Alternatively, set by environment variable: AZURE_BATCH_ACCOUNT')))
+            help='Batch account name. Alternatively, set by environment variable: AZURE_BATCH_ACCOUNT. '
+                 "If it isn't the account selected with 'az batch account login', add its --account-endpoint (and its "
+                 '--account-key, if you use keys)')))
         args.append(('account_key', CLICommandArgument(
             'account_key', options_list=['--account-key'], required=False, default=None, arg_group=auth_group_name,
             help='Batch account key. Alternatively, set by environment variable: AZURE_BATCH_ACCESS_KEY')))
         args.append(('account_endpoint', CLICommandArgument(
             'account_endpoint', options_list=['--account-endpoint'], required=False,
             default=None, arg_group=auth_group_name,
-            help='Batch service endpoint. Alternatively, set by environment variable: AZURE_BATCH_ENDPOINT')))
+            help='Batch service endpoint. Alternatively, set by environment variable: AZURE_BATCH_ENDPOINT. '
+                 "Required if --account-name isn't the account selected with 'az batch account login'")))
         return args
 
 
